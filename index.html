@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>מאמן OLL/PLL</title>
+<meta name="description" content="Offline speedcubing trainer for 3x3 last-layer algorithms: all 57 OLL and 21 PLL cases, auto-generated scrambles, hold-to-start timer, per-case averages and learning status.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ffd21f">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OLL/PLL">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a focused practice tool, quick and tactile, like a competition timer.
+   IDEA: the stackmat pad + an alg sheet; the timer pad is a field of cube yellow.
+   PICTURE: the big yellow timer pad with scramble and case diagram, drawn from a real cube simulation.
+   COLOUR/TYPE: cube yellow #ffd21f dominant, ink black, cube red accent; Rubik (Hebrew+Latin), tabular digits.
+   LAYOUT: one column; header with OLL/PLL switch and tabs; pad first; result card below. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f3,#16171a);--ink:light-dark(#141414,#f1f1ee);--mute:light-dark(#6b6b66,#9b9b95);--card:light-dark(#fff,#212226);--line:light-dark(#e2e1dc,#33343a);--y:#ffd21f;--red:#d7263d;--grn:#0a8f4a;--gray:light-dark(#cfcfca,#46474d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.ltr{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.wrap{max-width:860px;margin:0 auto;padding:0 max(4vw,14px)}
+.tgs{display:flex;flex-wrap:wrap;gap:6px 5px;direction:ltr;align-items:flex-start;justify-content:flex-start;font-variant-numeric:tabular-nums}
+.tg{display:inline-flex;flex-direction:column;align-items:center;border-radius:7px;padding:1px 6px 0;background:color-mix(in srgb,var(--c) 20%,transparent);border-bottom:3px solid var(--c);white-space:nowrap}
+.tg small{font-size:12px;font-weight:500;color:var(--mute);direction:rtl;line-height:1.25}
+.tg.pr{background:transparent;border-bottom-style:dotted}.tg.pl{background:transparent;border-bottom-color:transparent;padding-inline:2px}
+#pad .tg small{color:#141414;opacity:.7}
+.tfc{display:inline-flex;gap:6px;align-items:center}.tfc i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.hrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-block:10px}
+h1{font-size:20px;margin:0;font-weight:800;flex:1 1 auto;white-space:nowrap}
+.seg{display:inline-flex;border:1px solid var(--ink);border-radius:12px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;font-weight:700;min-width:64px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+nav{display:flex;gap:6px;padding-bottom:10px;overflow-x:auto}
+nav a{flex:none;text-decoration:none;color:var(--mute);font-weight:500;padding:8px 14px;border-radius:999px;min-height:40px;display:flex;align-items:center}
+nav a.on{background:var(--y);color:#141414}
+body.running header,body.running .hide-run{visibility:hidden}
+</style>
+<header><div class="wrap">
+ <div class="hrow"><h1>מאמן אלגוריתמים</h1>
+  <div class="seg" role="group" aria-label="סט"><button id="sOLL" aria-pressed="false">OLL</button><button id="sPLL" aria-pressed="false">PLL</button></div></div>
+ <nav><a href="#train" id="nTrain">אימון</a><a href="#cases" id="nCases">מקרים ואלגוריתמים</a><a href="#stats" id="nStats">סטטיסטיקה</a></nav>
+</div></header>
+
+<style>
+.view{display:none;padding-block:16px 60px}.view.on{display:block}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
+.chip{min-height:40px;border-radius:999px;font-size:15px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.info{color:var(--mute);font-size:14px}
+#pad{background:var(--y);color:#141414;border-radius:20px;padding:18px clamp(14px,3vw,28px) 22px;user-select:none;-webkit-user-select:none;touch-action:none;cursor:pointer;min-height:340px;display:flex;flex-direction:column;gap:10px;position:relative}
+#scr{font-size:clamp(19px,4.6vw,26px);font-weight:500;line-height:1.35;text-align:center;word-spacing:4px}
+#scrMeta{text-align:center;font-size:14px;opacity:.7}
+#hint{display:none;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
+#hint.on{display:flex}#hint svg{width:92px;height:92px}#hint .ltr{font-size:18px;font-weight:700}
+#time{font-size:clamp(64px,19vw,128px);font-weight:800;text-align:center;line-height:1;margin-top:auto;letter-spacing:-.02em}
+#pad.hold #time{color:var(--red)}#pad.ready #time{color:var(--grn)}
+#padHelp{text-align:center;font-size:14px;opacity:.7}
+body.running #pad{position:fixed;inset:0;border-radius:0;z-index:20;justify-content:center}
+body.running #scr,body.running #scrMeta,body.running #hint,body.running #padHelp{visibility:hidden}
+#res{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:none;gap:16px;grid-template-columns:120px minmax(0,1fr)}
+#res.on{display:grid}#res svg{width:120px;height:120px}
+.rname{font-size:22px;font-weight:800;margin:0}.ralg{font-size:20px;font-weight:700;margin:6px 0 10px}
+.rtime{font-size:15px;color:var(--mute)}
+.rbtns{display:flex;flex-wrap:wrap;gap:6px}.rbtns button{min-height:40px;font-size:14px}
+.on2{background:var(--ink)!important;color:var(--bg)!important}
+.sess{margin-top:16px;display:flex;gap:18px;flex-wrap:wrap;font-size:15px}.sess b{font-size:20px}
+@media(max-width:520px){#res{grid-template-columns:88px minmax(0,1fr)}#res svg{width:88px;height:88px}}
+</style>
+<main class="wrap">
+<section class="view" id="vTrain">
+ <div class="opts hide-run">
+  <button class="chip" data-mode="random">אקראי</button><button class="chip" data-mode="weak">דגש על חלשים</button><button class="chip" data-mode="recap">סבב על כולם</button>
+  <button class="chip" id="hintBtn">רמז לפני פתרון</button>
+ </div>
+ <p class="info hide-run" id="poolInfo"></p>
+ <div id="pad" tabindex="0" aria-label="טיימר. החזק ושחרר כדי להתחיל, הקש כדי לעצור">
+  <div id="scr" class="ltr"></div><div id="scrMeta"></div>
+  <div id="hint"></div>
+  <div id="time" class="ltr">0.00</div>
+  <div id="padHelp">החזק עד שהספרות ירוקות, ושחרר כדי להתחיל · רווח במקלדת</div>
+ </div>
+ <div id="res" class="hide-run"></div>
+ <div class="sess hide-run" id="sess"></div>
+</section>
+
+<style>
+.ghead{display:flex;align-items:center;gap:10px;margin:22px 0 8px}.ghead h2{font-size:18px;margin:0;flex:1}
+.ghead button{min-height:36px;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.cc{position:relative;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:8px 6px 6px;text-align:center;min-height:auto}
+.cc svg{width:100%;max-width:84px;aspect-ratio:1;display:block;margin:0 auto}
+.cc .nm{font-weight:700;font-size:15px}
+.cc.sel{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--y)}
+.dot{position:absolute;top:6px;inset-inline-start:6px;width:12px;height:12px;border-radius:50%;background:var(--gray)}
+.dot.s1{background:#f39c12}.dot.s2{background:var(--grn)}
+.tick{position:absolute;top:4px;inset-inline-end:6px;font-size:14px;font-weight:800;opacity:0}.cc.sel .tick{opacity:1}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--mute);align-items:center}
+.legend .dot{position:static;display:inline-block;vertical-align:middle;margin-inline-end:4px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+</style>
+<section class="view" id="vCases">
+ <div class="bar"><button id="selAll">בחר הכל</button><button id="selNone">נקה בחירה</button><button id="selLearning">רק "בלימוד"</button><button id="frontBtn"></button></div>
+ <div class="legend"><span><i class="dot"></i>חדש</span><span><i class="dot s1"></i>בלימוד</span><span><i class="dot s2"></i>נלמד</span><span>הקש על מקרה לבחירת אלגוריתם · ✓ = בסט האימון</span></div>
+ <h2 style="font-size:18px;margin:20px 0 4px">לפי טריגר</h2><p class="info" style="margin:0 0 8px">הקש על טריגר כדי לראות רק מקרים שהאלגוריתם שבחרת להם מכיל אותו — טוב ללמידה במשפחות.</p><div id="tfil" class="bar"></div><div id="groups"></div>
+</section>
+
+<style>
+.stbl{width:100%;border-collapse:collapse;font-size:15px}
+.stbl th,.stbl td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:start}
+.stbl td.n{text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stbl svg{width:40px;height:40px;vertical-align:middle}
+.big{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.big div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 16px;flex:1 1 120px}
+.big b{display:block;font-size:26px}.big span{color:var(--mute);font-size:14px}
+</style>
+<section class="view" id="vStats">
+ <div class="big" id="bigStats"></div>
+ <table class="stbl"><thead><tr><th></th><th>מקרה</th><th>פתרונות</th><th>ממוצע 5 אחרונים</th><th>שיא</th></tr></thead><tbody id="stBody"></tbody></table>
+ <p class="info">מיון: האיטיים ביותר למעלה. לא נפתרו עדיין — בסוף.</p>
+ <div class="bar" style="margin-top:20px"><button id="exportBtn">העתק גיבוי</button><button id="importBtn">ייבא גיבוי</button><button id="resetTimes" style="color:var(--red)">מחק את כל הזמנים</button></div>
+ <textarea id="ioBox" style="display:none;width:100%;min-height:90px;font:14px monospace;direction:ltr" placeholder="הדבק כאן גיבוי ולחץ שוב על ייבא"></textarea>
+</section>
+</main>
+
+<style>
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:30}
+#sheet.on{display:flex}
+.sh{background:var(--card);width:min(640px,100%);max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px max(4vw,16px) 26px}
+.shtop{display:flex;gap:14px;align-items:center}.shtop svg{width:96px;height:96px;flex:none}
+.shtop h3{margin:0;font-size:24px}
+.alg{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;cursor:pointer}
+.alg input{width:20px;height:20px;flex:none;accent-color:#141414}
+.alg .ltr{font-size:17px;font-weight:500}
+.alg.pick{border-color:var(--ink);background:light-dark(#fff8d6,#2c2a1e)}
+#custom{width:100%;font:16px Rubik,system-ui,sans-serif;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);direction:ltr;margin-top:6px}
+.ok{color:var(--grn);font-size:14px}.bad{color:var(--red);font-size:14px}
+.shbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+</style>
+<div id="sheet" role="dialog" aria-modal="true"><div class="sh" id="sh"></div></div>
+
+<script>
+// Sticker-based 3x3 simulator. Axes: x→R, y→U, z→F.
+const CUBE = (() => {
+  const FACES = { U:[0,1,0], D:[0,-1,0], R:[1,0,0], L:[-1,0,0], F:[0,0,1], B:[0,0,-1] };
+  const COL = { U:'Y', D:'W', F:'G', B:'B', R:'O', L:'R' };
+  function solved() {
+    const s = [];
+    for (const f in FACES) {
+      const n = FACES[f];
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        let p;
+        if (n[0]) p = [n[0], a, b]; else if (n[1]) p = [a, n[1], b]; else p = [a, b, n[2]];
+        s.push({ p, n: n.slice(), c: COL[f] });
+      }
+    }
+    return s;
+  }
+  // axis index, layer predicate, direction (+1 = +90deg about +axis)
+  const M = {
+    R:[0,x=>x===1,-1], L:[0,x=>x===-1,1], M:[0,x=>x===0,1], x:[0,()=>true,-1],
+    r:[0,x=>x>=0,-1], l:[0,x=>x<=0,1],
+    U:[1,y=>y===1,-1], D:[1,y=>y===-1,1], E:[1,y=>y===0,1], y:[1,()=>true,-1],
+    u:[1,y=>y>=0,-1], d:[1,y=>y<=0,1],
+    F:[2,z=>z===1,-1], B:[2,z=>z===-1,1], S:[2,z=>z===0,-1], z:[2,()=>true,-1],
+    f:[2,z=>z>=0,-1], b:[2,z=>z<=0,1],
+  };
+  function rot(v, ax, d) {
+    const [x,y,z] = v;
+    if (ax === 0) return d > 0 ? [x,-z,y] : [x,z,-y];
+    if (ax === 1) return d > 0 ? [z,y,-x] : [-z,y,x];
+    return d > 0 ? [-y,x,z] : [y,-x,z];
+  }
+  function parse(str) {
+    const out = [];
+    const t = str.replace(/[()\[\]]/g,' ').replace(/’|`/g,"'").trim();
+    if (!t) return out;
+    const re = /([URFDLBMESxyzurfdlb])(w?)(\d*)('?)(\d*)('?)/g;
+    let m, consumed = 0;
+    const clean = t.replace(/\s+/g,'');
+    while ((m = re.exec(clean))) {
+      if (m.index !== consumed) throw new Error('bad token near ' + clean.slice(consumed));
+      consumed = re.lastIndex;
+      let face = m[1];
+      if (m[2]) face = face.toLowerCase();
+      let n = parseInt(m[3] || m[5] || '1', 10);
+      if (m[4] || m[6]) n = -n;
+      n = ((n % 4) + 4) % 4;
+      if (n) out.push([face, n]);
+    }
+    if (consumed !== clean.length) throw new Error('bad token near ' + clean.slice(consumed));
+    return out;
+  }
+  function apply(s, moves) {
+    if (typeof moves === 'string') moves = parse(moves);
+    for (const [f, n] of moves) {
+      const [ax, pred, d] = M[f];
+      for (let k = 0; k < n; k++) for (const st of s) if (pred(st.p[ax])) { st.p = rot(st.p, ax, d); st.n = rot(st.n, ax, d); }
+    }
+    return s;
+  }
+  const fmt = mv => mv.map(([f,n]) => f + (n===1?'':n===2?'2':"'")).join(' ');
+  const invert = mv => mv.slice().reverse().map(([f,n]) => [f,(4-n)%4]);
+  // Convert to outer face turns only (no rotations, wide, slices)
+  const EXP = { r:[['L',1],['x',1]], l:[['R',1],['x',3]], u:[['D',1],['y',1]], d:[['U',1],['y',3]],
+    f:[['B',1],['z',1]], b:[['F',1],['z',3]], M:[['R',1],['L',3],['x',3]], E:[['U',1],['D',3],['y',3]],
+    S:[['F',3],['B',1],['z',1]] };
+  function faceOnly(mv) {
+    let cur = { U:'U',D:'D',R:'R',L:'L',F:'F',B:'B' };
+    const out = [];
+    const cyc = { x:[['F','U'],['U','B'],['B','D'],['D','F']], y:[['F','L'],['L','B'],['B','R'],['R','F']], z:[['U','R'],['R','D'],['D','L'],['L','U']] };
+    const doRot = (r) => { const nc = { ...cur }; for (const [from,to] of cyc[r]) nc[to] = cur[from]; cur = nc; };
+    for (const [f, n] of mv) {
+      let seq;
+      if (EXP[f]) seq = EXP[f].map(([g,k]) => [g, (k*n)%4]); else seq = [[f,n]];
+      for (const [g,k] of seq) {
+        if (!k) continue;
+        if ('xyz'.includes(g)) { for (let i=0;i<k;i++) doRot(g); }
+        else out.push([cur[g], k]);
+      }
+    }
+    return simplify(out);
+  }
+  const OPP = { U:'D',D:'U',R:'L',L:'R',F:'B',B:'F' };
+  function simplify(mv) {
+    const out = [];
+    for (const [f,n] of mv) {
+      let merged = false;
+      for (let back = 1; back <= 2 && out.length >= back; back++) {
+        const prev = out[out.length-back];
+        if (back === 2 && out[out.length-1][0] !== OPP[f]) break;
+        if (prev[0] === f) { prev[1] = (prev[1]+n)%4; if (!prev[1]) out.splice(out.length-back,1); merged = true; break; }
+        if (prev[0] !== OPP[f]) break;
+      }
+      if (!merged) out.push([f,n]);
+    }
+    return out;
+  }
+  const key = (p,n) => p.join(',')+'|'+n.join(',');
+  function sticker(s, p, n) { const k = key(p,n); for (const st of s) if (key(st.p,st.n)===k) return st.c; return null; }
+  // Normalize: rotate whole cube so U center Y and F center G
+  const ROTS = (() => { const r = []; const seen = new Set();
+    const base = ['', 'x', 'x2', "x'", 'z', "z'"];
+    for (const b of base) for (const y of ['', 'y', 'y2', "y'"]) r.push((b+' '+y).trim());
+    return r; })();
+  function normalize(s) {
+    for (const r of ROTS) {
+      const c = apply(clone(s), r);
+      if (sticker(c,[0,1,0],[0,1,0])==='Y' && sticker(c,[0,0,1],[0,0,1])==='G') return c;
+    }
+    throw new Error('normalize failed');
+  }
+  const clone = s => s.map(st => ({ p: st.p.slice(), n: st.n.slice(), c: st.c, id: st.id }));
+  const CENTER = { '0,1,0':'Y','0,-1,0':'W','0,0,1':'G','0,0,-1':'B','1,0,0':'O','-1,0,0':'R' };
+  function f2lSolved(s) { // stickers below top layer correct, and U-layer stickers on side... only y<1
+    for (const st of s) if (st.p[1] < 1 && st.c !== CENTER[st.n.join(',')]) return false; return true; }
+  function isSolved(s) { for (const st of s) if (st.c !== CENTER[st.n.join(',')]) return false; return true; }
+  function ollDone(s) { for (const st of s) if (st.p[1]===1 && st.n[1]===1 && st.c!=='Y') return false; return true; }
+  // LL view: U face 3x3 [row][col] (row0 = back), sides arrays of 3 (left→right as seen from top view going around)
+  function llView(s) {
+    const g = (p,n) => sticker(s,p,n);
+    const U = []; for (let z=-1;z<=1;z++){ const row=[]; for (let x=-1;x<=1;x++) row.push(g([x,1,z],[0,1,0])); U.push(row); }
+    return { U,
+      B:[-1,0,1].map(x=>g([x,1,-1],[0,0,-1])), F:[-1,0,1].map(x=>g([x,1,1],[0,0,1])),
+      L:[-1,0,1].map(z=>g([-1,1,z],[-1,0,0])), R:[-1,0,1].map(z=>g([1,1,z],[1,0,0])) };
+  }
+  return { solved, parse, apply, fmt, invert, faceOnly, simplify, normalize, clone, f2lSolved, isSolved, ollDone, llView };
+})();
+if (typeof module !== 'undefined') module.exports = CUBE;
+
+const ALGS = {
+OLL: [
+ {id:'1',g:'נקודה',a:["R U2 R2 F R F' U2 R' F R F'","R U B' R B R2 U' R' F R F'","y R U2 R2 F R F' U2 R' F R F'"]},
+ {id:'2',g:'נקודה',a:["F R U R' U' F' f R U R' U' f'","r U r' U2 R U2 R' U2 r U' r'","F R U R' U' S R U R' U' f'"]},
+ {id:'3',g:'נקודה',a:["r' R2 U R' U r U2 r' U M'","f R U R' U' f' U' F R U R' U' F'"]},
+ {id:'4',g:'נקודה',a:["M U' r U2 r' U' R U' R2 r","f R U R' U' f' U F R U R' U' F'"]},
+ {id:'17',g:'נקודה',a:["F R' F' R2 r' U R U' R' U' M'","R U R' U R' F R F' U2 R' F R F'"]},
+ {id:'18',g:'נקודה',a:["r U R' U R U2 r2 U' R U' R' U2 r","y R U2 R2 F R F' U2 M' U R U' r'"]},
+ {id:'19',g:'נקודה',a:["r' R U R U R' U' M' R' F R F'","M U R U R' U' M' R' F R F'"]},
+ {id:'20',g:'נקודה',a:["r U R' U' M2 U R U' R' U' M'","M' U2 M U2 M' U M U2 M' U2 M"]},
+ {id:'21',g:'צלב',a:["R U2 R' U' R U R' U' R U' R'","y R U R' U R U' R' U R U2 R'","R' U' R U' R' U R U' R' U2 R"]},
+ {id:'22',g:'צלב',a:["R U2 R2 U' R2 U' R2 U2 R","R' U2 R2 U R2 U R2 U2 R'"]},
+ {id:'23',g:'צלב',a:["R2 D' R U2 R' D R U2 R","R2 D R' U2 R D' R' U2 R'"]},
+ {id:'24',g:'צלב',a:["r U R' U' r' F R F'","L F R' F' L' F R F'"]},
+ {id:'25',g:'צלב',a:["F' r U R' U' r' F R","R' F R B' R' F' R B"]},
+ {id:'26',g:'צלב',a:["R U2 R' U' R U' R'","y' R' U' R U' R' U2 R"]},
+ {id:'27',g:'צלב',a:["R U R' U R U2 R'","y' R' U2 R U R' U R"]},
+ {id:'28',g:'פינות מכוונות',a:["r U R' U' r' R U R U' R'","M' U M U2 M' U M"]},
+ {id:'57',g:'פינות מכוונות',a:["R U R' U' M' U R U' r'","R U R' U' r R' U R U' r'"]},
+ {id:'5',g:'ריבוע',a:["r' U2 R U R' U r","l' U2 L U L' U l"]},
+ {id:'6',g:'ריבוע',a:["r U2 R' U' R U' r'","l U2 L' U' L U' l'"]},
+ {id:'7',g:'ברק קטן',a:["r U R' U R U2 r'","l U L' U L U2 l'"]},
+ {id:'8',g:'ברק קטן',a:["l' U' L U' L' U2 l","r' U' R U' R' U2 r"]},
+ {id:'11',g:'ברק קטן',a:["r U R' U R' F R F' R U2 r'","M R U R' U R U2 R' U M'"]},
+ {id:'12',g:'ברק קטן',a:["M' R' U' R U' R' U2 R U' M","F R U R' U' F' U F R U R' U' F'"]},
+ {id:'39',g:'ברק גדול',a:["L F' L' U' L U F U' L'","R B' R' U' R U B U' R'"]},
+ {id:'40',g:'ברק גדול',a:["R' F R U R' U' F' U R","L' B L U L' U' B' U L"]},
+ {id:'9',g:'דג',a:["R U R' U' R' F R2 U R' U' F'","R' U' R U' R' U R' F R F' U R"]},
+ {id:'10',g:'דג',a:["R U R' U R' F R F' R U2 R'","R U R' y R' F R U' R' F' R"]},
+ {id:'35',g:'דג',a:["R U2 R2 F R F' R U2 R'","R U2 R' R' F R F' R U2 R'"]},
+ {id:'37',g:'דג',a:["F R' F' R U R U' R'","F R U' R' U' R U R' F'"]},
+ {id:'13',g:'צעד פרש',a:["F U R U' R2 F' R U R U' R'","r U' r' U' r U r' F' U F"]},
+ {id:'14',g:'צעד פרש',a:["R' F R U R' F' R F U' F'","r' U r U r' U' r y R U' R'"]},
+ {id:'15',g:'צעד פרש',a:["r' U' r R' U' R U r' U r","l' U' l L' U' L U l' U l"]},
+ {id:'16',g:'צעד פרש',a:["r U r' R U R' U' r U' r'","R' F R U R' U' F' R U' R' U2 R"]},
+ {id:'29',g:'מסורבל',a:["R U R' U' R U' R' F' U' F R U R'","M U R U R' U' R' F R F' M'"]},
+ {id:'30',g:'מסורבל',a:["F R' F R2 U' R' U' R U R' F2","F U R U2 R' U' R U2 R' U' F'"]},
+ {id:'41',g:'מסורבל',a:["R U R' U R U2 R' F R U R' U' F'","R U' R' U2 R U y R U' R' U' F'"]},
+ {id:'42',g:'מסורבל',a:["R' U' R U' R' U2 R F R U R' U' F'","L' U L U2 L' U' y' L' U L U F"]},
+ {id:'31',g:'P',a:["R' U' F U R U' R' F' R","S' L' U' L U L F' L' f"]},
+ {id:'32',g:'P',a:["L U F' U' L' U L F L'","S R U R' U' R' F R f'","R U B' U' R' U R B R'"]},
+ {id:'43',g:'P',a:["F' U' L' U L F","R' U' F' U F R"]},
+ {id:'44',g:'P',a:["F U R U' R' F'","f R U R' U' f'"]},
+ {id:'33',g:'T',a:["R U R' U' R' F R F'","F R U' R' U R U R' F'"]},
+ {id:'45',g:'T',a:["F R U R' U' F'","F R U R' U' F'"]},
+ {id:'34',g:'C',a:["R U R2 U' R' F R U R U' F'","R U R' U' B' R' F R F' B"]},
+ {id:'46',g:'C',a:["R' U' R' F R F' U R","R' U' R' F R F' U R"]},
+ {id:'36',g:'W',a:["L' U' L U' L' U L U L F' L' F","R' U' R U' R' U R U R B' R' B"]},
+ {id:'38',g:'W',a:["R U R' U R U' R' U' R' F R F'","L U L' U L U' L' U' L' B L B'"]},
+ {id:'47',g:'L',a:["R' U' R' F R F' R' F R F' U R","F' L' U' L U L' U' L U F"]},
+ {id:'48',g:'L',a:["F R U R' U' R U R' U' F'","F R U R' U' R U R' U' F'"]},
+ {id:'49',g:'L',a:["r U' r2 U r2 U r2 U' r","R B' R2 F R2 B R2 F' R"]},
+ {id:'50',g:'L',a:["r' U r2 U' r2 U' r2 U r'","R' F R2 B' R2 F' R2 B R'"]},
+ {id:'53',g:'L',a:["l' U2 L U L' U' L U L' U l","r' U' R U' R' U R U' R' U2 r"]},
+ {id:'54',g:'L',a:["r U2 R' U' R U R' U' R U' r'","r U R' U R U' R' U R U2 r'"]},
+ {id:'51',g:'I',a:["F U R U' R' U R U' R' F'","f R U R' U' R U R' U' f'"]},
+ {id:'52',g:'I',a:["R U R' U R U' B U' B' R'","R' F' U' F U' R U R' U R"]},
+ {id:'55',g:'I',a:["R' F R U R U' R2 F' R2 U' R' U R U R'","R U2 R2 U' R U' R' U2 F R F'","r U2 R2 F R F' U2 r' F R F'"]},
+ {id:'56',g:'I',a:["r' U' r U' R' U R U' R' U R r' U r","F R U R' U' R F' r U R' U' r'"]},
+],
+PLL: [
+ {id:'Aa',g:'פינות',a:["x R' U R' D2 R U' R' D2 R2 x'","R' F R' B2 R F' R' B2 R2"]},
+ {id:'Ab',g:'פינות',a:["x R2 D2 R U R' D2 R U' R x'","R B' R F2 R' B R F2 R2"]},
+ {id:'E',g:'פינות',a:["x' R U' R' D R U R' D' R U R' D R U' R' D' x"]},
+ {id:'H',g:'צלעות',a:["M2 U M2 U2 M2 U M2","M2 U' M2 U2 M2 U' M2"]},
+ {id:'Ua',g:'צלעות',a:["M2 U M U2 M' U M2","R U' R U R U R U' R' U' R2"]},
+ {id:'Ub',g:'צלעות',a:["M2 U' M U2 M' U' M2","R2 U R U R' U' R' U' R' U R'"]},
+ {id:'Z',g:'צלעות',a:["M' U M2 U M2 U M' U2 M2","M2 U M2 U M' U2 M2 U2 M'"]},
+ {id:'T',g:'החלפה צמודה',a:["R U R' U' R' F R2 U' R' U' R U R' F'"]},
+ {id:'F',g:'החלפה צמודה',a:["R' U' F' R U R' U' R' F R2 U' R' U' R U R' U R"]},
+ {id:'Ja',g:'החלפה צמודה',a:["x R2 F R F' R U2 r' U r U2 x'","L' U' L F L' U' L U L F' L2 U L","R' U L' U2 R U' R' U2 R L"]},
+ {id:'Jb',g:'החלפה צמודה',a:["R U R' F' R U R' U' R' F R2 U' R'"]},
+ {id:'Ra',g:'החלפה צמודה',a:["R U' R' U' R U R D R' U' R D' R' U2 R'","R U R' F' R U2 R' U2 R' F R U R U2 R'"]},
+ {id:'Rb',g:'החלפה צמודה',a:["R2 F R U R U' R' F' R U2 R' U2 R","R' U2 R U2 R' F R U R' U' R' F' R2"]},
+ {id:'Na',g:'החלפה אלכסונית',a:["R U R' U R U R' F' R U R' U' R' F R2 U' R' U2 R U' R'"]},
+ {id:'Nb',g:'החלפה אלכסונית',a:["R' U R U' R' F' U' F R U R' F R' F' R U' R","r' D' F r U' r' F' D r2 U r' U' r' F r F'"]},
+ {id:'V',g:'החלפה אלכסונית',a:["R' U R' U' y R' F' R2 U' R' U R' F R F","R U' R U R' D R D' R U' D R2 U R2 D' R2"]},
+ {id:'Y',g:'החלפה אלכסונית',a:["F R U' R' U' R U R' F' R U R' U' R' F R F'"]},
+ {id:'Ga',g:'G',a:["R2 U R' U R' U' R U' R2 U' D R' U R D'"]},
+ {id:'Gb',g:'G',a:["R' U' R U D' R2 U R' U R U' R U' R2 D"]},
+ {id:'Gc',g:'G',a:["R2 U' R U' R U R' U R2 U D' R U' R' D"]},
+ {id:'Gd',g:'G',a:["R U R' U' D R2 U' R U' R' U R' U R2 D'"]},
+]};
+if (typeof module !== 'undefined') module.exports = ALGS;
+
+{
+const C = CUBE;
+const KEY = 'llTrainer.v1';
+const COLORS = { Y:'#ffd21f', W:'#ffffff', G:'#11a35a', B:'#1f5bd6', O:'#ff7a1a', R:'#d7263d' };
+const AUF = ['', 'U', 'U2', "U'"];
+const rnd = n => Math.floor(Math.random() * n);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let S = { set:'PLL', sel:{OLL:[],PLL:[]}, pick:{}, custom:{}, status:{}, times:[], mode:'random', hint:false, front:'B' };
+try { const j = JSON.parse(localStorage.getItem(KEY)); if (j) S = Object.assign(S, j); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const ck = (set, id) => set + ':' + id;
+
+// Precompute case states, views and PLL arrows from the simulator
+const CASES = {};
+for (const set of ['OLL','PLL']) for (const c of ALGS[set]) {
+  const solved = C.solved(); solved.forEach((s, i) => s.id = i);
+  const st = C.normalize(C.apply(solved, C.invert(C.parse(c.a[0]))));
+  c.st = st; c.view = C.llView(st); c.set = set; c.arrows = [];
+  if (set === 'PLL') {
+    const after = C.normalize(C.apply(C.clone(st), c.a[0]));
+    const pos = {}; for (const s of after) pos[s.id] = s;
+    for (const s of st) if (s.p[1] === 1 && s.n[1] === 1 && (s.p[0] || s.p[2])) {
+      const q = pos[s.id]; if (q && (q.p[0] !== s.p[0] || q.p[2] !== s.p[2])) c.arrows.push([s.p[0], s.p[2], q.p[0], q.p[2]]);
+    }
+  }
+  CASES[ck(set, c.id)] = c;
+}
+
+function solves(set, st, alg) {
+  for (const p of AUF) {
+    const n = C.normalize(C.apply(C.clone(st), p + ' ' + alg));
+    if (set === 'OLL') { if (C.f2lSolved(n) && C.ollDone(n)) return true; }
+    else for (const q of AUF) if (C.isSolved(C.normalize(C.apply(C.clone(n), q)))) return true;
+  }
+  return false;
+}
+
+function diagram(c) {
+  const v = c.view, oll = c.set === 'OLL';
+  const SW = S.front === 'B' ? { G:'B', B:'G', O:'R', R:'O' } : {};
+  const col = x => oll ? (x === 'Y' ? COLORS.Y : 'var(--gray)') : COLORS[SW[x] || x];
+  let s = '<svg viewBox="0 0 120 120" aria-hidden="true"><rect x="13" y="13" width="94" height="94" rx="6" fill="#141414"/>';
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++)
+    s += `<rect x="${16 + k * 30}" y="${16 + r * 30}" width="28" height="28" rx="4" fill="${col(v.U[r][k])}"/>`;
+  for (let i = 0; i < 3; i++) {
+    s += `<rect x="${18 + i * 30}" y="2" width="24" height="9" rx="2" fill="${col(v.B[i])}"/>`;
+    s += `<rect x="${18 + i * 30}" y="109" width="24" height="9" rx="2" fill="${col(v.F[i])}"/>`;
+    s += `<rect x="2" y="${18 + i * 30}" width="9" height="24" rx="2" fill="${col(v.L[i])}"/>`;
+    s += `<rect x="109" y="${18 + i * 30}" width="9" height="24" rx="2" fill="${col(v.R[i])}"/>`;
+  }
+  if (c.arrows.length) {
+    s += '<defs><marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="#141414"/></marker></defs>';
+    for (const [x1, z1, x2, z2] of c.arrows) {
+      const a = [60 + x1 * 30, 60 + z1 * 30], b = [60 + x2 * 30, 60 + z2 * 30];
+      const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), sh = 8 / L;
+      s += `<line x1="${a[0] + dx * sh}" y1="${a[1] + dy * sh}" x2="${b[0] - dx * sh}" y2="${b[1] - dy * sh}" stroke="#141414" stroke-width="2.6" marker-end="url(#ah)"/>`;
+    }
+  }
+  return s + '</svg>';
+}
+
+const TRIG = [
+  ['סון', "R U R' U R U2 R'", '#7b4fb8'], ['אנטי-סון', "R U2 R' U' R U' R'", '#a77fd9'],
+  ['סון שמאלי', "L' U' L U' L' U2 L", '#5a74b0'], ['אנטי-סון שמאלי', "L' U2 L U L' U L", '#7f96cc'],
+  ['סקסי בתוך F', "F R U R' U' F'", '#d1495b'], ['סקסי בתוך f', "f R U R' U' f'", '#b5617a'],
+  ['סקסי', "R U R' U'", '#e4572e'], ['סקסי הפוך', "U R U' R'", '#f0a202'],
+  ['סקסי רחב', "r U R' U'", '#c2185b'], ['סקסי שמאלי', "L' U' L U", '#3d7ab8'],
+  ['פטיש', "R' F R F'", '#1f8a9c'], ['פטיש הפוך', "F R' F' R", '#2fa37a'], ['פטיש שמאלי', "L F' L' F", '#4c956c'],
+  ['', "R U R'", '#999'], ['', "R U' R'", '#999'], ['', "R' U' R", '#999'], ['', "R' U R", '#999'],
+  ['', "R U2 R'", '#999'], ['', "R' U2 R", '#999'], ['', "L' U' L", '#999'], ['', "L U L'", '#999'], ['', "L' U L", '#999'], ['', "L U' L'", '#999'],
+].map(([n, s, c]) => ({ n, s: s.split(' '), c, pair: !n }));
+const normTk = tk => tk.replace(/^([URFDLB])w/, (m, a) => a.toLowerCase()).replace(/2'$/, '2').replace(/[’`]/g, "'");
+function segs(alg) {
+  const tk = alg.replace(/[()\[\]]/g, ' ').trim().split(/\s+/).filter(Boolean).map(normTk), out = [];
+  let i = 0;
+  while (i < tk.length) {
+    let hit = null;
+    for (const t of TRIG) if (t.s.length <= tk.length - i && t.s.every((x, j) => x === tk[i + j]) && (!hit || t.s.length > hit.s.length)) hit = t;
+    if (hit) { out.push({ t: tk.slice(i, i + hit.s.length).join(' '), g: hit }); i += hit.s.length; }
+    else { const l = out[out.length - 1]; if (l && !l.g) l.t += ' ' + tk[i]; else out.push({ t: tk[i] }); i++; }
+  }
+  return out;
+}
+function algHTML(alg) {
+  return '<span class="tgs">' + segs(alg).map(s => s.g
+    ? `<span class="tg${s.g.pair ? ' pr' : ''}" style="--c:${s.g.c}"><span>${esc(s.t)}</span>${s.g.n ? `<small>${esc(s.g.n)}</small>` : ''}</span>`
+    : `<span class="tg pl"><span>${esc(s.t)}</span></span>`).join('') + '</span>';
+}
+const hasTrig = (c, t) => segs(algOf(c)).some(s => s.g === t);
+let tf = null;
+function algOf(c) {
+  const k = ck(c.set, c.id), p = S.pick[k];
+  if (p === 'c' && S.custom[k]) return S.custom[k];
+  return c.a[typeof p === 'number' && c.a[p] ? p : 0];
+}
+const status = c => S.status[ck(c.set, c.id)] || 0;
+const STAT = ['חדש', 'בלימוד', 'נלמד'];
+
+// ---------- times ----------
+const eff = t => t.p === -1 ? Infinity : t.t + (t.p || 0);
+const fmtT = ms => ms === Infinity ? 'DNF' : ms == null ? '—' : (ms / 1000).toFixed(2);
+function caseTimes(c) { return S.times.filter(t => t.s === c.set && t.id === c.id); }
+function avgN(arr, n) { // trimmed average of last n (WCA style) for n>=5
+  if (arr.length < n) return null;
+  const v = arr.slice(-n).map(eff).sort((a, b) => a - b).slice(1, -1);
+  if (v.some(x => x === Infinity)) return Infinity;
+  return v.reduce((a, b) => a + b, 0) / v.length;
+}
+function caseAvg(c) {
+  const v = caseTimes(c).slice(-5).map(eff).filter(x => x !== Infinity);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+
+// ---------- pool & scramble ----------
+function pool() {
+  const all = ALGS[S.set], sel = S.sel[S.set];
+  return sel.length ? all.filter(c => sel.includes(c.id)) : all;
+}
+let recapQ = [];
+function nextCase() {
+  const P = pool();
+  if (S.mode === 'recap') {
+    recapQ = recapQ.filter(id => P.some(c => c.id === id));
+    if (!recapQ.length) { recapQ = P.map(c => c.id); for (let i = recapQ.length - 1; i > 0; i--) { const j = rnd(i + 1); [recapQ[i], recapQ[j]] = [recapQ[j], recapQ[i]]; } }
+    const id = recapQ.shift(); return P.find(c => c.id === id);
+  }
+  if (S.mode === 'weak') {
+    const avgs = P.map(caseAvg), known = avgs.filter(x => x != null);
+    const base = known.length ? Math.max(...known) * 1.2 : 1;
+    const w = P.map((c, i) => { let x = (avgs[i] ?? base) ** 2; if (status(c) === 0) x *= 1.6; if (status(c) === 2) x *= .6; return x; });
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < P.length; i++) { r -= w[i]; if (r <= 0) return P[i]; }
+    return P[P.length - 1];
+  }
+  let c; do { c = P[rnd(P.length)]; } while (P.length > 1 && cur && c.id === cur.c.id && Math.random() < .7);
+  return c;
+}
+function scramble(c) {
+  let mv = [];
+  const inv = a => C.invert(C.faceOnly(C.parse(a)));
+  if (c.set === 'OLL') { // random permutation underneath so the LL looks natural
+    const p = ALGS.PLL[rnd(ALGS.PLL.length + 1)];
+    if (p) mv = mv.concat(inv(p.a[0]), C.parse(AUF[rnd(4)]));
+  }
+  mv = mv.concat(C.parse(AUF[rnd(4)]), inv(c.a[rnd(c.a.length)]), C.parse(AUF[rnd(4)]));
+  return C.fmt(C.simplify(mv.map(m => m.slice())));
+}
+
+// ---------- train view ----------
+let cur = null, last = null;
+const $ = id => document.getElementById(id);
+function newScramble() {
+  const c = nextCase(); cur = { c, scr: scramble(c) };
+  $('scr').textContent = cur.scr;
+  const P = pool();
+  $('scrMeta').textContent = S.mode === 'recap' ? `סבב: נותרו ${recapQ.length + 1} מתוך ${P.length}` : '';
+  $('hint').innerHTML = S.hint ? diagram(c) + `<div><div class="rname">${esc(c.set + ' ' + c.id)}</div>${algHTML(algOf(c))}</div>` : '';
+  $('hint').classList.toggle('on', S.hint);
+}
+function renderTrainOpts() {
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === S.mode));
+  $('hintBtn').setAttribute('aria-pressed', S.hint);
+  const n = S.sel[S.set].length;
+  $('poolInfo').textContent = n ? `מתאמן על ${n} מקרי ${S.set} שבחרת` : `לא נבחרו מקרים — מתאמן על כל ${ALGS[S.set].length} מקרי ה-${S.set}. בחירה בלשונית "מקרים".`;
+}
+function renderRes() {
+  const r = $('res');
+  if (!last) { r.classList.remove('on'); return; }
+  const c = last.c, t = last.t;
+  r.innerHTML = diagram(c) + `<div><p class="rname">${esc(c.set + ' ' + c.id)} <span class="rtime ltr">· ${fmtT(eff(t))}${t.p === 2000 ? '+' : ''}</span></p>
+   <div class="ralg">${algHTML(algOf(c))}</div>
+   <div class="rbtns"><button data-r="ok" class="${!t.p ? 'on2' : ''}">תקין</button><button data-r="p2" class="${t.p === 2000 ? 'on2' : ''}">+2</button><button data-r="dnf" class="${t.p === -1 ? 'on2' : ''}">DNF</button><button data-r="del">מחק</button><button data-r="st">${STAT[status(c)]} ↻</button><button data-r="algs">אלגוריתמים</button></div></div>`;
+  r.classList.add('on');
+}
+function renderSess() {
+  const ts = S.times.filter(t => t.s === S.set);
+  const a5 = avgN(ts, 5), a12 = avgN(ts, 12);
+  $('sess').innerHTML = `<div>פתרונות ${S.set}: <b class="ltr">${ts.length}</b></div><div>ao5: <b class="ltr">${fmtT(a5)}</b></div><div>ao12: <b class="ltr">${fmtT(a12)}</b></div>`;
+}
+$('res').addEventListener('click', e => {
+  const b = e.target.closest('[data-r]'); if (!b || !last) return;
+  const t = last.t, r = b.dataset.r;
+  if (r === 'ok') t.p = 0; else if (r === 'p2') t.p = 2000; else if (r === 'dnf') t.p = -1;
+  else if (r === 'del') { S.times.splice(S.times.indexOf(t), 1); last = null; }
+  else if (r === 'st') { const k = ck(last.c.set, last.c.id); S.status[k] = (status(last.c) + 1) % 3; }
+  else if (r === 'algs') { openSheet(last.c); return; }
+  save(); renderRes(); renderSess();
+});
+
+// ---------- timer ----------
+const pad = $('pad');
+let tState = 'idle', holdT = null, t0 = 0, raf = 0, justStopped = false;
+function setPad(s) { tState = s; pad.className = s; }
+function pressDown() {
+  if (tState === 'run') { stop(); justStopped = true; return; }
+  setPad('hold'); $('time').textContent = '0.00';
+  holdT = setTimeout(() => { if (tState === 'hold') setPad('ready'); }, 300);
+}
+function pressUp() {
+  clearTimeout(holdT);
+  if (justStopped) { justStopped = false; return; }
+  if (tState === 'ready') start(); else if (tState === 'hold') setPad('idle');
+}
+function start() {
+  setPad('run'); document.body.classList.add('running'); t0 = performance.now();
+  const tick = () => { $('time').textContent = ((performance.now() - t0) / 1000).toFixed(2); raf = requestAnimationFrame(tick); };
+  tick();
+}
+function stop() {
+  cancelAnimationFrame(raf);
+  const ms = Math.round(performance.now() - t0);
+  setPad('idle'); document.body.classList.remove('running');
+  $('time').textContent = (ms / 1000).toFixed(2);
+  const t = { s: cur.c.set, id: cur.c.id, t: ms, p: 0, d: Date.now() };
+  S.times.push(t); save();
+  last = { c: cur.c, t }; renderRes(); renderSess(); newScramble();
+}
+pad.addEventListener('pointerdown', e => { e.preventDefault(); pressDown(); });
+pad.addEventListener('pointerup', e => { e.preventDefault(); pressUp(); });
+pad.addEventListener('pointercancel', () => { clearTimeout(holdT); if (tState !== 'run') setPad('idle'); });
+document.addEventListener('keydown', e => {
+  if (location.hash && location.hash !== '#train') return;
+  if ($('sheet').classList.contains('on') || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (tState === 'run') { e.preventDefault(); stop(); justStopped = e.code === 'Space'; return; }
+  if (e.code === 'Space' && !e.repeat) { e.preventDefault(); pressDown(); }
+});
+document.addEventListener('keyup', e => {
+  if (e.code !== 'Space' || $('sheet').classList.contains('on') || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  e.preventDefault(); pressUp();
+});
+
+// ---------- cases view ----------
+function renderCases() {
+  const groups = {};
+  const named = TRIG.filter(t => !t.pair).map(t => ({ t, n: ALGS[S.set].filter(c => hasTrig(c, t)).length })).filter(x => x.n);
+  if (tf && !named.some(x => x.t === tf)) tf = null;
+  const shown = ALGS[S.set].filter(c => !tf || hasTrig(c, tf));
+  $('tfil').innerHTML = named.map(({ t, n }) => `<button class="chip tfc" style="--c:${t.c}" data-t="${TRIG.indexOf(t)}" aria-pressed="${t === tf}"><i></i>${esc(t.n)} <span class="ltr">${n}</span></button>`).join('')
+    + (tf ? `<button data-tsel="1">בחר את ${shown.length} המקרים האלה</button>` : '');
+  for (const c of shown) (groups[c.g] = groups[c.g] || []).push(c);
+  const sel = S.sel[S.set];
+  $('groups').innerHTML = Object.entries(groups).map(([g, cs]) => `<div class="ghead"><h2>${esc(g)} <span class="info">(${cs.length})</span></h2><button data-g="${esc(g)}">בחר קבוצה</button></div>
+   <div class="grid">${cs.map(c => `<button class="cc ${sel.includes(c.id) ? 'sel' : ''}" data-id="${esc(c.id)}"><i class="dot s${status(c)}"></i><span class="tick">✓</span>${diagram(c)}<div class="nm ltr">${esc(c.id)}</div></button>`).join('')}</div>`).join('');
+}
+$('tfil').addEventListener('click', e => {
+  const b = e.target.closest('[data-t]');
+  if (b) { const t = TRIG[+b.dataset.t]; tf = tf === t ? null : t; renderCases(); return; }
+  if (e.target.closest('[data-tsel]') && tf) { S.sel[S.set] = [...new Set(S.sel[S.set].concat(ALGS[S.set].filter(c => hasTrig(c, tf)).map(c => c.id)))]; save(); renderCases(); }
+});
+$('groups').addEventListener('click', e => {
+  const g = e.target.closest('[data-g]');
+  if (g) {
+    const ids = ALGS[S.set].filter(c => c.g === g.dataset.g).map(c => c.id), sel = S.sel[S.set];
+    const allIn = ids.every(id => sel.includes(id));
+    S.sel[S.set] = allIn ? sel.filter(id => !ids.includes(id)) : [...new Set(sel.concat(ids))];
+    save(); renderCases(); return;
+  }
+  const b = e.target.closest('[data-id]'); if (b) openSheet(CASES[ck(S.set, b.dataset.id)]);
+});
+$('selAll').onclick = () => { S.sel[S.set] = ALGS[S.set].map(c => c.id); save(); renderCases(); };
+$('selNone').onclick = () => { S.sel[S.set] = []; save(); renderCases(); };
+const frontLbl = () => $('frontBtn').textContent = 'צבע קדמי: ' + (S.front === 'B' ? 'כחול' : 'ירוק') + ' ↻';
+$('frontBtn').onclick = () => { S.front = S.front === 'B' ? 'G' : 'B'; save(); frontLbl(); renderAll(); };
+frontLbl();
+$('selLearning').onclick = () => { S.sel[S.set] = ALGS[S.set].filter(c => status(c) === 1).map(c => c.id); save(); renderCases(); };
+
+// ---------- sheet ----------
+let shC = null;
+function openSheet(c) {
+  shC = c; const k = ck(c.set, c.id), inSel = S.sel[c.set].includes(c.id), p = S.pick[k] ?? 0;
+  const ts = caseTimes(c), best = ts.length ? Math.min(...ts.map(eff)) : null;
+  $('sh').innerHTML = `<div class="shtop">${diagram(c)}<div><h3 class="ltr" style="text-align:right">${esc(c.set + ' ' + c.id)}</h3><div class="info">${esc(c.g)} · ${ts.length} פתרונות · ממוצע ${fmtT(caseAvg(c))} · שיא ${fmtT(best)}</div></div></div>
+   <div class="shbtns"><button id="shSel" class="${inSel ? 'on2' : ''}">${inSel ? '✓ בסט האימון' : 'הוסף לסט האימון'}</button>
+   ${STAT.map((s, i) => `<button data-st="${i}" class="${status(c) === i ? 'on2' : ''}">${s}</button>`).join('')}</div>
+   <h4 style="margin:18px 0 0">בחר אלגוריתם</h4>
+   ${c.a.map((a, i) => `<label class="alg ${p === i ? 'pick' : ''}"><input type="radio" name="ap" value="${i}" ${p === i ? 'checked' : ''}>${algHTML(a)}</label>`).join('')}
+   <label class="alg ${p === 'c' ? 'pick' : ''}"><input type="radio" name="ap" value="c" ${p === 'c' ? 'checked' : ''}><span>אלגוריתם משלך</span></label>
+   <input id="custom" placeholder="למשל: R U R' U' ..." value="${esc(S.custom[k] || '')}" autocomplete="off" spellcheck="false"><div id="cMsg"></div>
+   <div class="shbtns"><button id="shClose" style="background:var(--ink);color:var(--bg);flex:1">סגור</button></div>`;
+  $('sheet').classList.add('on'); checkCustom(false);
+}
+function checkCustom(store) {
+  const k = ck(shC.set, shC.id), v = $('custom').value.trim(), m = $('cMsg');
+  if (!v) { m.innerHTML = '<span class="info">כל אלגוריתם שתכתוב נבדק בסימולטור לפני שהוא נשמר.</span>'; if (store) { delete S.custom[k]; if (S.pick[k] === 'c') S.pick[k] = 0; save(); } return; }
+  let ok = false; try { ok = solves(shC.set, shC.st, v); } catch (e) { m.innerHTML = `<span class="bad">לא הצלחתי לפענח: ${esc(e.message)}</span>`; return; }
+  if (ok) { m.innerHTML = '<span class="ok">✓ פותר את המקרה — נשמר</span>' + algHTML(v); if (store) { S.custom[k] = v; S.pick[k] = 'c'; save(); syncPick(); } }
+  else m.innerHTML = '<span class="bad">✗ האלגוריתם לא פותר את המקרה הזה (גם לא עם AUF)</span>';
+}
+function syncPick() { const k = ck(shC.set, shC.id); document.querySelectorAll('#sh input[name=ap]').forEach(r => { r.checked = String(S.pick[k] ?? 0) === r.value; r.closest('.alg').classList.toggle('pick', r.checked); }); }
+$('sh').addEventListener('input', e => { if (e.target.id === 'custom') checkCustom(true); });
+$('sh').addEventListener('change', e => {
+  if (e.target.name !== 'ap') return; const k = ck(shC.set, shC.id), v = e.target.value;
+  if (v === 'c' && !S.custom[k]) { $('custom').focus(); syncPick(); return; }
+  S.pick[k] = v === 'c' ? 'c' : +v; save(); syncPick();
+});
+$('sh').addEventListener('click', e => {
+  const k = ck(shC.set, shC.id);
+  if (e.target.id === 'shClose') return closeSheet();
+  if (e.target.id === 'shSel') { const s = S.sel[shC.set]; S.sel[shC.set] = s.includes(shC.id) ? s.filter(x => x !== shC.id) : s.concat(shC.id); save(); openSheet(shC); }
+  const st = e.target.closest('[data-st]'); if (st) { S.status[k] = +st.dataset.st; save(); openSheet(shC); }
+});
+function closeSheet() { $('sheet').classList.remove('on'); renderAll(); }
+$('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+
+// ---------- stats ----------
+function renderStats() {
+  const ts = S.times.filter(t => t.s === S.set), cs = ALGS[S.set];
+  const learned = cs.filter(c => status(c) === 2).length, learning = cs.filter(c => status(c) === 1).length;
+  const valid = ts.map(eff).filter(x => x !== Infinity);
+  $('bigStats').innerHTML = `<div><b class="ltr">${learned}/${cs.length}</b><span>נלמדו</span></div><div><b class="ltr">${learning}</b><span>בלימוד</span></div><div><b class="ltr">${ts.length}</b><span>פתרונות</span></div><div><b class="ltr">${fmtT(valid.length ? Math.min(...valid) : null)}</b><span>שיא כללי</span></div><div><b class="ltr">${fmtT(avgN(ts, 12))}</b><span>ao12</span></div>`;
+  const rows = cs.map(c => ({ c, n: caseTimes(c).length, a: caseAvg(c), b: (() => { const v = caseTimes(c).map(eff).filter(x => x !== Infinity); return v.length ? Math.min(...v) : null; })() }))
+    .sort((x, y) => (y.a ?? -1) - (x.a ?? -1));
+  $('stBody').innerHTML = rows.map(r => `<tr data-id="${esc(r.c.id)}" style="cursor:pointer"><td>${diagram(r.c)}</td><td><b class="ltr">${esc(r.c.id)}</b> <span class="info">${STAT[status(r.c)]}</span></td><td class="n">${r.n}</td><td class="n">${fmtT(r.a)}</td><td class="n">${fmtT(r.b)}</td></tr>`).join('');
+}
+$('stBody').addEventListener('click', e => { const tr = e.target.closest('[data-id]'); if (tr) openSheet(CASES[ck(S.set, tr.dataset.id)]); });
+$('resetTimes').onclick = function () {
+  if (this.dataset.c) { S.times = S.times.filter(t => t.s !== S.set); save(); delete this.dataset.c; this.textContent = 'מחק את כל הזמנים'; last = null; renderAll(); }
+  else { this.dataset.c = 1; this.textContent = `לחץ שוב למחיקת זמני ${S.set}`; }
+};
+$('exportBtn').onclick = async () => { const s = JSON.stringify(S); try { await navigator.clipboard.writeText(s); $('exportBtn').textContent = 'הועתק ✓'; } catch (e) { $('ioBox').style.display = 'block'; $('ioBox').value = s; $('ioBox').select(); } };
+$('importBtn').onclick = () => {
+  const box = $('ioBox');
+  if (box.style.display !== 'block' || !box.value.trim()) { box.style.display = 'block'; box.value = ''; box.focus(); return; }
+  try { const j = JSON.parse(box.value); if (!j.sel || !Array.isArray(j.times)) throw 0; S = Object.assign(S, j); save(); box.style.display = 'none'; renderAll(); $('importBtn').textContent = 'יובא ✓'; }
+  catch (e) { $('importBtn').textContent = 'גיבוי לא תקין'; }
+};
+
+// ---------- shell ----------
+function setSet(s) { S.set = s; save(); recapQ = []; last = null; newScramble(); renderAll(); }
+$('sOLL').onclick = () => setSet('OLL'); $('sPLL').onclick = () => setSet('PLL');
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; recapQ = []; save(); renderTrainOpts(); newScramble(); });
+$('hintBtn').onclick = () => { S.hint = !S.hint; save(); renderTrainOpts(); newScramble(); };
+function route() {
+  const h = (location.hash || '#train').slice(1), v = { train: 'vTrain', cases: 'vCases', stats: 'vStats' }[h] || 'vTrain';
+  for (const id of ['vTrain', 'vCases', 'vStats']) $(id).classList.toggle('on', id === v);
+  $('nTrain').classList.toggle('on', v === 'vTrain'); $('nCases').classList.toggle('on', v === 'vCases'); $('nStats').classList.toggle('on', v === 'vStats');
+  renderAll();
+}
+function renderAll() {
+  $('sOLL').setAttribute('aria-pressed', S.set === 'OLL'); $('sPLL').setAttribute('aria-pressed', S.set === 'PLL');
+  renderTrainOpts(); renderRes(); renderSess();
+  if ($('vCases').classList.contains('on')) renderCases();
+  if ($('vStats').classList.contains('on')) renderStats();
+}
+window.addEventListener('hashchange', route);
+newScramble(); route();
+}
+</script>
+<script>
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+</body>
+</html>
